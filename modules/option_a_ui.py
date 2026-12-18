@@ -55,12 +55,16 @@ def _load_sample_mammogram(sample_filename: str, label_name: str) -> None:
         st.session_state["opt_a_source_bytes"] = sample_path.read_bytes()
         st.session_state["opt_a_source_name"] = f"CBIS-DDSM Unseen Test Sample ({label_name})"
         st.session_state["opt_a_result"] = None
+        st.session_state["opt_a_last_upload_name"] = None
+        st.session_state["opt_a_uploader_key"] = st.session_state.get("opt_a_uploader_key", 0) + 1
 
 
 def _clear_mammogram_input() -> None:
     st.session_state["opt_a_source_bytes"] = None
     st.session_state["opt_a_source_name"] = None
     st.session_state["opt_a_result"] = None
+    st.session_state["opt_a_last_upload_name"] = None
+    st.session_state["opt_a_uploader_key"] = st.session_state.get("opt_a_uploader_key", 0) + 1
 
 
 def render_option_a_page() -> None:
@@ -109,11 +113,15 @@ def _render_option_a_prediction_tab(model: Any) -> None:
         st.session_state["opt_a_source_name"] = None
     if "opt_a_result" not in st.session_state:
         st.session_state["opt_a_result"] = None
+    if "opt_a_uploader_key" not in st.session_state:
+        st.session_state["opt_a_uploader_key"] = 0
 
     st.markdown(
         """
         <div class="feature-group-banner">
-            <div style="font-weight:700; color:#f8fafc; font-size:0.98rem;">Upload a Mammogram Image (JPG / JPEG / PNG)</div>
+            <div style="font-weight:700; color:#f8fafc; font-size:0.98rem;">
+                Upload a Mammogram Image (JPG / JPEG / PNG) or Select a Sample Case
+            </div>
             <div style="color:#cbd5e1; font-size:0.82rem;">
                 Images are validated, cropped around breast tissue, padded to 1:1, resized to 224×224, normalized to [-1, 1],
                 and evaluated by the fine-tuned MobileNetV2 CNN with Grad-CAM visual attribution.
@@ -123,41 +131,75 @@ def _render_option_a_prediction_tab(model: Any) -> None:
         unsafe_allow_html=True,
     )
 
-    uploaded_file = st.file_uploader(
-        "Choose a mammogram scan (JPG, JPEG, or PNG)",
-        type=list(ALLOWED_EXTENSIONS),
-        key="opt_a_uploader",
-    )
+    sample_benign_path = SAMPLE_MAMMOGRAM_DIR / "sample_benign.png"
+    sample_mal_path = SAMPLE_MAMMOGRAM_DIR / "sample_malignant.png"
+    sample_benign_exists = sample_benign_path.exists()
+    sample_mal_exists = sample_mal_path.exists()
 
-    # Sample test-set buttons for quick verification
-    sample_benign_exists = (SAMPLE_MAMMOGRAM_DIR / "sample_benign.png").exists()
-    sample_mal_exists = (SAMPLE_MAMMOGRAM_DIR / "sample_malignant.png").exists()
-
-    btn_c1, btn_c2, btn_c3 = st.columns([1.3, 1.3, 1.0])
-    with btn_c1:
-        if sample_benign_exists:
-            st.button(
-                "Load Unseen Benign Mammogram",
-                width="stretch",
-                on_click=_load_sample_mammogram,
-                args=("sample_benign.png", "Benign"),
-                help="Loads a real Benign mammogram from the patient-disjoint CBIS-DDSM test split.",
-            )
-    with btn_c2:
-        if sample_mal_exists:
-            st.button(
-                "Load Unseen Malignant Mammogram",
-                width="stretch",
-                on_click=_load_sample_mammogram,
-                args=("sample_malignant.png", "Malignant"),
-                help="Loads a real Malignant mammogram from the patient-disjoint CBIS-DDSM test split.",
-            )
-    with btn_c3:
-        st.button(
-            "CLEAR IMAGE",
-            width="stretch",
-            on_click=_clear_mammogram_input,
+    up_col, sample_col = st.columns([1.35, 1.15], gap="medium")
+    with up_col:
+        uploaded_file = st.file_uploader(
+            "Choose a mammogram scan (JPG, JPEG, or PNG)",
+            type=list(ALLOWED_EXTENSIONS),
+            key=f"opt_a_uploader_{st.session_state['opt_a_uploader_key']}",
         )
+
+    with sample_col:
+        st.markdown(
+            """
+            <div style="font-size:0.82rem; font-weight:700; color:#22d3ee; margin-bottom:0.35rem; letter-spacing:0.04em;">
+                QUICK SAMPLE MAMMOGRAM INPUTS (UNSEEN TEST SET)
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        sb1, sb2, sb3 = st.columns([1.15, 1.15, 0.85])
+        with sb1:
+            if sample_benign_exists:
+                st.button(
+                    "Sample Benign Case",
+                    width="stretch",
+                    on_click=_load_sample_mammogram,
+                    args=("sample_benign.png", "Benign"),
+                    help="Load a real Benign mammogram from the unseen patient-disjoint CBIS-DDSM test split.",
+                )
+        with sb2:
+            if sample_mal_exists:
+                st.button(
+                    "Sample Malignant Case",
+                    width="stretch",
+                    on_click=_load_sample_mammogram,
+                    args=("sample_malignant.png", "Malignant"),
+                    help="Load a real Malignant mammogram from the unseen patient-disjoint CBIS-DDSM test split.",
+                )
+        with sb3:
+            st.button(
+                "RESET",
+                width="stretch",
+                on_click=_clear_mammogram_input,
+                help="Clear the selected or uploaded mammogram image.",
+            )
+
+        if sample_benign_exists or sample_mal_exists:
+            dl1, dl2 = st.columns(2)
+            with dl1:
+                if sample_benign_exists:
+                    st.download_button(
+                        "Download Benign PNG",
+                        data=sample_benign_path.read_bytes(),
+                        file_name="sample_benign_mammogram.png",
+                        mime="image/png",
+                        width="stretch",
+                    )
+            with dl2:
+                if sample_mal_exists:
+                    st.download_button(
+                        "Download Malignant PNG",
+                        data=sample_mal_path.read_bytes(),
+                        file_name="sample_malignant_mammogram.png",
+                        mime="image/png",
+                        width="stretch",
+                    )
 
     # Prioritize fresh file upload if present
     active_bytes = None
