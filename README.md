@@ -1,6 +1,11 @@
-# Breast Cancer Detection Using Deep Neural Network (DNN)
+# Breast Cancer Detection AI (Option A: Mammogram CNN + Option B: Clinical DNN)
 
-An end-to-end Deep Learning web application built with **TensorFlow / Keras**, **Scikit-learn**, and **Streamlit** to classify breast tumor diagnostic measurements into **BENIGN** (non-cancerous) or **MALIGNANT** (cancerous).
+An end-to-end Deep Learning Healthcare AI web application built with **TensorFlow / Keras**, **Scikit-learn**, and **Streamlit**, combining **two independent breast cancer classification modules**:
+
+- **Option A — Mammogram Image Detection (Deep Learning + Grad-CAM):** Classifies full-field mammogram scans (`JPG / JPEG / PNG`) into **Benign** or **Malignant** using a fine-tuned **MobileNetV2** CNN trained with strict patient-level splitting on **CBIS-DDSM**, complete with **Grad-CAM** heatmap overlays.
+- **Option B — Patient Data Detection (Existing Clinical DNN):** Classifies **30 numerical FNA diagnostic features** (`Mean`, `Standard Error`, `Worst`) from the **Wisconsin Breast Cancer Diagnostic Dataset** into **Benign** or **Malignant** using a `30 → 64 → 32 → 16 → 1` Deep Neural Network.
+
+---
 
 ## Academic Project Details
 
@@ -9,54 +14,36 @@ An end-to-end Deep Learning web application built with **TensorFlow / Keras**, *
 - **USN:** 4PS24CI005
 - **Department:** Computer Science and Engineering (AI&ML)
 - **College:** P.E.S. College of Engineering, Mandya
+- **Live Deployed App:** https://nppktoqjrrrpkjkfhktg4c.streamlit.app/
 
 ---
 
-## Dataset & Target Mapping
+## Option A: Mammogram Image Detection (CBIS-DDSM + MobileNetV2 + Grad-CAM)
 
-- **Dataset:** Wisconsin Breast Cancer Diagnostic Dataset (`sklearn.datasets.load_breast_cancer`)
-- **Samples:** 569 total (357 Benign, 212 Malignant)
-- **Features:** 30 numerical diagnostic features computed from digitized fine needle aspirate (FNA) images, grouped into:
-  - **A. Mean Measurements** (10 features)
-  - **B. Standard Error Measurements** (10 features)
-  - **C. Worst Measurements** (10 features)
-- **Missing Values:** Verified (`0` missing values; median imputation safeguard included in `utils/data_loader.py`)
-- **Target Mapping:** Explicitly remapped for medical binary classification clarity:
-  - `0` → **Benign** (Non-cancerous)
-  - `1` → **Malignant** (Cancerous, positive class)
-
----
-
-## Deep Neural Network (DNN) Architecture & Design Choices
-
-```text
-Input (30 standardized features)
-  └── Dense(64, activation="relu")
-        └── Dropout(0.30)
-              └── Dense(32, activation="relu")
-                    └── Dropout(0.20)
-                          └── Dense(16, activation="relu")
-                                └── Dense(1, activation="sigmoid") -> P(Malignant)
-```
-
-- **Input Standardization (`StandardScaler`):** Fit strictly on the stratified 80% training split (`455` samples) and applied to the 20% unseen test split (`114` samples) and live user inputs to prevent data leakage.
-- **Hidden Layers & ReLU:** Progressive funnel (`64 → 32 → 16` neurons, `4,609` total trainable parameters) balances representational capacity against the dataset size (`569` samples).
-- **Regularization (`Dropout` + `EarlyStopping`):** Dropout (`0.30` and `0.20`) and `EarlyStopping(monitor="val_loss", patience=15, restore_best_weights=True)` mitigate overfitting.
-- **Optimizer & Loss:** `Adam(learning_rate=0.001)` with `binary_crossentropy` loss.
+- **Dataset:** **CBIS-DDSM** (Curated Breast Imaging Subset of DDSM) full-field 8-bit PNG mammograms (`3,086` scans across `1,562` unique patients: `1,728` Benign, `1,358` Malignant), matched via DICOM `SeriesInstanceUID` to official CBIS-DDSM case descriptions.
+- **Patient-Level Splitting (Zero Data Leakage):** Split via `StratifiedGroupKFold` by `patient_id` into:
+  - **Train:** `2,134` scans (`1,081` patients)
+  - **Validation:** `443` scans (`219` patients)
+  - **Unseen Test:** `509` scans (`262` patients) — `0` patient overlap across any split.
+- **Preprocessing & Augmentation:** Breast foreground cropping, 1:1 square padding, `224×224` BICUBIC resizing, `[-1, 1]` normalization, and training-only augmentation (`RandomFlip`, `RandomRotation`, `RandomZoom`, `RandomContrast`).
+- **Model Architecture:** `MobileNetV2` (ImageNet weights, fine-tuned upper blocks) → `GlobalAveragePooling2D` → `BatchNormalization` → `Dropout(0.35)` → `Dense(128, ReLU)` → `Dropout(0.25)` → `Dense(1, Sigmoid)`.
+- **Unseen Patient-Disjoint Test Results (`n = 509`):**
+  - **Accuracy:** `63.85%` (`0.6385`)
+  - **Precision (Malignant):** `66.67%` (`0.6667`)
+  - **Recall (Malignant):** `41.38%` (`0.4138`)
+  - **F1-Score:** `51.06%` (`0.5106`)
+  - **ROC-AUC:** `0.7072`
+  - **Confusion Matrix `[[TN, FP], [FN, TP]]`:** `[[229, 48], [136, 96]]`
 
 ---
 
-## Evaluated Model Performance (Unseen 20% Test Split, n = 114)
+## Option B: Patient Data Detection (Wisconsin Diagnostic + DNN)
 
-| Metric | Value |
-| :--- | :--- |
-| **Accuracy** | **98.25%** |
-| **Precision (Malignant)** | **100.00%** |
-| **Recall (Malignant)** | **95.24%** |
-| **F1-Score (Malignant)** | **97.56%** |
-| **ROC-AUC** | **0.9960** |
-| **Confusion Matrix `[[TN, FP], [FN, TP]]`** | `[[72, 0], [2, 40]]` |
-| **Epochs Trained** | 30 (Best weights restored from Epoch 15) |
+- **Dataset:** Wisconsin Breast Cancer Diagnostic Dataset (`569` samples: `357` Benign, `212` Malignant; `30` features; `0` missing values), mapped as `0 = Benign`, `1 = Malignant`.
+- **Architecture:** `Input(30) → Dense(64, ReLU) → Dropout(0.30) → Dense(32, ReLU) → Dropout(0.20) → Dense(16, ReLU) → Dense(1, Sigmoid)` (`4,609` trainable parameters) with `StandardScaler` fit strictly on the stratified 80% training split (`455` train / `114` test).
+- **Unseen Test Results (`n = 114`):**
+  - **Accuracy:** `98.25%` | **Precision:** `100.00%` | **Recall:** `95.24%` | **F1-Score:** `97.56%` | **ROC-AUC:** `0.9960`
+  - **Confusion Matrix `[[TN, FP], [FN, TP]]`:** `[[72, 0], [2, 40]]`
 
 ---
 
@@ -64,52 +51,54 @@ Input (30 standardized features)
 
 ```text
 Breast_Cancer_Detection_DNN/
-├── app.py                        # Streamlit web application (Dashboard, Prediction, Performance, Architecture)
-├── train_model.py                # Standalone ML/DNN training, evaluation & artifact export pipeline
-├── requirements.txt              # Python dependencies
-├── run_app.bat                   # Windows one-click Streamlit launcher
-├── README.md                     # Project documentation
-├── .streamlit/
-│   └── config.toml               # Dark theme configuration
+├── app.py                              # Unified Streamlit entry point (Home, Option A, Option B, About)
+├── train_model.py                      # Option B DNN training & evaluation pipeline
+├── requirements.txt                    # Deployment dependencies
+├── run_app.bat                         # Windows launcher
+├── .streamlit/config.toml              # Dark theme configuration
 ├── data/
-│   └── breast_cancer_dataset.csv # Exported Wisconsin dataset with decoded diagnosis labels
+│   ├── breast_cancer_dataset.csv       # Option B dataset copy
+│   └── README.md                       # Dataset setup & documentation
 ├── model/
-│   ├── breast_cancer_dnn.keras   # Saved TensorFlow/Keras DNN model
-│   ├── scaler.pkl                # Fitted StandardScaler (fit on training split only)
-│   ├── model_metrics.json        # Real training history, ROC, confusion matrix, and feature metadata
-│   └── sample_patients.json      # Actual unseen test-set Benign & Malignant sample profiles
-└── utils/
-    ├── __init__.py
-    ├── data_loader.py            # Dataset loading, target mapping verification & feature metadata
-    ├── predictor.py              # Cached model/scaler loading, input validation & live DNN inference
-    ├── styles.py                 # Dark navy/cyan/purple glassmorphism CSS & SVG gauge components
-    └── visualizations.py         # Matplotlib/Seaborn charts & DNN architecture SVG diagram
+│   ├── mammogram_cnn.keras             # Option A trained MobileNetV2 CNN (25.45 MB)
+│   ├── mammogram_metrics.json          # Option A real evaluation metrics & curves
+│   ├── sample_mammograms/              # 2 unseen CBIS-DDSM test samples for quick verification
+│   ├── breast_cancer_dnn.keras         # Option B trained DNN
+│   ├── scaler.pkl                      # Option B fitted StandardScaler
+│   ├── model_metrics.json              # Option B evaluation metrics & metadata
+│   └── sample_patients.json            # Option B unseen test presets
+├── modules/
+│   ├── image_preprocessing.py          # Option A image validation, crop/pad, resize & scaling
+│   ├── image_prediction.py             # Option A cached CNN loader & inference
+│   ├── gradcam.py                      # Option A Grad-CAM heatmap overlay
+│   ├── option_a_ui.py                  # Option A Streamlit interface
+│   └── existing_option_b.py            # Preserved Option B Streamlit interface
+├── training/
+│   ├── train_mammogram.py              # Option A patient-level split & training pipeline
+│   └── evaluate_model.py               # Option A evaluation & metrics export
+└── utils/                              # Existing Option B utilities (data_loader, predictor, styles, visualizations)
 ```
 
 ---
 
-## Setup & Execution Instructions (Windows)
+## Local Setup & Execution (Windows)
 
-### 1. Install Dependencies
 ```powershell
+# 1. Install dependencies
 pip install -r requirements.txt
-```
-*(If using the local virtual environment created on `D:\bc_dnn_venv`, prefix commands with `D:\bc_dnn_venv\Scripts\python.exe`.)*
 
-### 2. Train & Save the DNN Model
-```powershell
+# 2. (Optional) Retrain Option B (Clinical DNN)
 python train_model.py
-```
-This exports `data/breast_cancer_dataset.csv` and generates `model/breast_cancer_dnn.keras`, `model/scaler.pkl`, `model/model_metrics.json`, and `model/sample_patients.json`.
 
-### 3. Launch the Web Application
-```powershell
+# 3. (Optional) Retrain Option A (requires CBIS-DDSM dataset per data/README.md)
+python -m training.train_mammogram
+
+# 4. Run the unified Streamlit web app
 streamlit run app.py
 ```
-Or double-click `run_app.bat` on Windows.
 
 ---
 
-## Academic Disclaimer
+## Medical Safety Disclaimer
 
-> This application is an academic demonstration and is not a medical diagnostic tool. Predictions must not replace professional medical evaluation. Model output scores are neural network sigmoid activations and are not clinically validated probabilities.
+> This application is an academic AIML/DL research prototype and is **not** a medical diagnostic system. Its predictions and Grad-CAM heatmaps must **not** be used to diagnose, exclude, or guide treatment of breast cancer. Clinical evaluation by qualified medical professionals is required.

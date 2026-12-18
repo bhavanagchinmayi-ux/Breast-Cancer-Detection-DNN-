@@ -9,6 +9,13 @@ __pycache__/
 venv/
 env/
 
+# Large raw mammography datasets (stored outside git)
+data/mammogram/
+data/cbis_ddsm/
+*.dcm
+*.zip
+*.tar.gz
+
 # Streamlit secrets
 .streamlit/secrets.toml
 
